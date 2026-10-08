@@ -600,6 +600,7 @@ export type Database = {
           p_invoice_date_empty?: boolean
           p_search_query?: string
           p_start_date?: string
+          p_status_filter?: string
         }
         Returns: {
           sum_gp_acc: number

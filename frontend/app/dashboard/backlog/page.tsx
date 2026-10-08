@@ -30,6 +30,7 @@ import type { Tables, Database } from "@/lib/database.types";
 
 type ProjectTarget = Tables<"project_targets">;
 const CATEGORY_OPTIONS: Category[] = ["FCC", "CSS", "UNCLASSIFIED"];
+const STATUS_OPTIONS = ["EARLY", "ON TRACK", "AT RISK", "DELAYED"] as const;
 
 // Classification logic is now imported from @/lib/classification
 
@@ -67,6 +68,7 @@ export default function ProjectTargetPage() {
   const [endDate, setEndDate] = useState("");
   const [presetRange, setPresetRange] = useState("custom");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
   const [invoiceDateEmpty, setInvoiceDateEmpty] = useState(false);
   const [sortConfig, setSortConfig] = useState<{ key: keyof ProjectTarget; direction: "asc" | "desc" } | null>({ key: "target_date", direction: "asc" });
   
@@ -195,6 +197,12 @@ export default function ProjectTargetPage() {
         }
       }
 
+      if (statusFilter === "ON TRACK") {
+        query = query.or("status.is.null,status.eq.,status.ilike.ON TRACK");
+      } else if (statusFilter !== "all") {
+        query = query.ilike("status", statusFilter);
+      }
+
       const { data, error, count } = await query
         .order(orderColumn, { ascending })
         .order("created_at", { ascending: false })
@@ -207,7 +215,8 @@ export default function ProjectTargetPage() {
         p_start_date: startDate || undefined,
         p_end_date: endDate || undefined,
         p_invoice_date_empty: invoiceDateEmpty,
-        p_category_filter: categoryFilter
+        p_category_filter: categoryFilter,
+        p_status_filter: statusFilter
       });
         
       if (error) {
@@ -247,7 +256,7 @@ export default function ProjectTargetPage() {
     setLoading(false);
     const endTime = performance.now();
     console.log(`[Backlog] Query latency: ${(endTime - startTime).toFixed(2)}ms`);
-  }, [debouncedSearchQuery, startDate, endDate, invoiceDateEmpty, sortConfig, pageSize, currentPage, categoryFilter]);
+  }, [debouncedSearchQuery, startDate, endDate, invoiceDateEmpty, sortConfig, pageSize, currentPage, categoryFilter, statusFilter]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -298,7 +307,7 @@ export default function ProjectTargetPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrentPage(1);
-  }, [searchQuery, startDate, endDate, invoiceDateEmpty, sortConfig, pageSize, categoryFilter]);
+  }, [searchQuery, startDate, endDate, invoiceDateEmpty, sortConfig, pageSize, categoryFilter, statusFilter]);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -504,6 +513,9 @@ export default function ProjectTargetPage() {
         else query = query.eq("category", categoryFilter);
       }
 
+      if (statusFilter === "ON TRACK") query = query.or("status.is.null,status.eq.,status.ilike.ON TRACK");
+      else if (statusFilter !== "all") query = query.ilike("status", statusFilter);
+
       const { data, error: exportError } = await query.order("target_date", { ascending: true });
 
       if (exportError) throw exportError;
@@ -560,7 +572,13 @@ export default function ProjectTargetPage() {
     if (!id || !isSupabaseConfigured) return;
     setTargets(prev => prev.map(t => t.id === id ? { ...t, status: newStatus } : t));
     const { error } = await supabase.from("project_targets").update({ status: newStatus }).eq("id", id);
-    if (error) console.error("Failed to update status:", error.message);
+    if (error) {
+      setError(`Failed to update status: ${error.message}`);
+      void loadTargets();
+      return;
+    }
+    if (statusFilter !== "all" && currentPage !== 1) setCurrentPage(1);
+    else void loadTargets();
   };
 
   const getCategoryBadgeClass = (category: string | null | undefined) => cn(
@@ -648,6 +666,8 @@ export default function ProjectTargetPage() {
   };
 
   const totalPages = Math.ceil(totalTargetsCount / pageSize);
+  const hasActiveFilters = statusFilter !== "all" || categoryFilter !== "all" ||
+    Boolean(startDate || endDate || invoiceDateEmpty || debouncedSearchQuery.trim());
 
   const renderSortableHeader = (label: React.ReactNode, key: keyof ProjectTarget, title?: string, align: "left" | "center" = "left") => {
     const isActive = sortConfig?.key === key;
@@ -770,6 +790,17 @@ export default function ProjectTargetPage() {
                   <SelectItem value="yte">YTE</SelectItem>
                 </SelectContent>
               </Select>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-[130px] h-9 text-xs" aria-label="Filter by status">
+                  <SelectValue placeholder="Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Statuses</SelectItem>
+                  {STATUS_OPTIONS.map((status) => (
+                    <SelectItem key={status} value={status}>{status}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Input
                 type="date"
                 className="w-[125px] h-9 text-xs text-muted-foreground"
@@ -851,25 +882,11 @@ export default function ProjectTargetPage() {
                     <td className="py-24 text-center text-muted-foreground" colSpan={isSuperadmin ? 12 : 11}>
                       <div className="flex flex-col items-center justify-center gap-3">
                         <div className="rounded-full bg-muted p-4">
-                          <Inbox className="h-8 w-8 text-muted-foreground/40" />
+                          {hasActiveFilters ? <Search className="h-8 w-8 text-muted-foreground/40" /> : <Inbox className="h-8 w-8 text-muted-foreground/40" />}
                         </div>
                         <div>
-                          <p className="font-medium text-foreground">No backlog found</p>
-                          <p className="text-xs">Upload a project target file to get started.</p>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                ) : totalTargetsCount === 0 ? (
-                  <tr>
-                    <td className="py-24 text-center text-muted-foreground" colSpan={isSuperadmin ? 12 : 11}>
-                      <div className="flex flex-col items-center justify-center gap-3">
-                        <div className="rounded-full bg-muted p-4">
-                          <Search className="h-8 w-8 text-muted-foreground/40" />
-                        </div>
-                        <div>
-                          <p className="font-medium text-foreground">No matches found</p>
-                          <p className="text-xs">Try adjusting your filters or search query.</p>
+                          <p className="font-medium text-foreground">{hasActiveFilters ? "No matches found" : "No backlog found"}</p>
+                          <p className="text-xs">{hasActiveFilters ? "Try adjusting your filters or search query." : "Upload a project target file to get started."}</p>
                         </div>
                       </div>
                     </td>
