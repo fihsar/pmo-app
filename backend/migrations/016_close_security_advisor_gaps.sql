@@ -97,12 +97,4 @@ ALTER FUNCTION public.set_updated_at() SET search_path = public;
 
 COMMIT;
 
--- ── Rollback (only if something breaks) ──────────────────────────────────────
--- ALTER TABLE public.batch_metadata DISABLE ROW LEVEL SECURITY;
--- GRANT SELECT, INSERT, UPDATE, DELETE ON public.batch_metadata TO anon, authenticated;
--- ALTER FUNCTION public.update_latest_batch_trigger() SECURITY INVOKER;
--- ALTER FUNCTION public.get_dashboard_summary() SECURITY DEFINER;
--- ALTER FUNCTION public.get_sales_performance_summary(text, text) SECURITY DEFINER;
--- ALTER FUNCTION public.get_prospects_subtotals(integer, text, text, text, text) SECURITY DEFINER;
--- ALTER FUNCTION public.get_backlog_subtotals(integer, text, text, text, boolean, text, text) SECURITY DEFINER;
--- (The profiles policies dropped above should not be restored.)
+-- Rollback: backend/migrations/rollbacks/016_rollback.sql
